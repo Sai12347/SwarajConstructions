@@ -1,8 +1,20 @@
-node_modules
-dist
-dist-ssr
-*.local
+# Dependencies
+node_modules/
+
+# Build outputs & TypeScript build info
+dist/
+dist-ssr/
+coverage/
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+
+# Environment variables
 .env
-.env.*
+.env.local
+.env.*.local
+!.env.example
+
+# OS / Editor files
+*.local
 .DS_Store
 Thumbs.db

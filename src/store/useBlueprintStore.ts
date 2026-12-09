@@ -13,6 +13,7 @@ import {
   ViewportMode,
 } from '../types/blueprint';
 import { PRESET_PROJECTS } from '../data/presets';
+import { clampRoomToPlot } from '../utils/roomLayout';
 
 interface BlueprintState {
   project: BlueprintProject;
@@ -43,8 +44,8 @@ interface BlueprintState {
   isPlaying: boolean;
   playbackSpeed: number;
 
-  // Optional Gemini API key
-  geminiApiKey: string;
+  // Server AI proxy status (keys live strictly on the serverless backend)
+  serverAiStatus: { geminiConfigured: boolean; falConfigured: boolean };
 
   // Actions
   loadPreset: (presetId: string) => void;
@@ -86,7 +87,7 @@ interface BlueprintState {
   setIsPlaying: (playing: boolean) => void;
   setPlaybackSpeed: (speed: number) => void;
   jumpToPhase: (phase: ConstructionPhase) => void;
-  setGeminiApiKey: (key: string) => void;
+  setServerAiStatus: (status: { geminiConfigured: boolean; falConfigured: boolean }) => void;
 }
 
 const DEFAULT_SIZES: Record<PrimitiveType, [number, number, number]> = {
@@ -131,9 +132,6 @@ const DEFAULT_MATERIALS: Record<PrimitiveType, MaterialType> = {
   roof: 'copper',
 };
 
-const storedKey =
-  typeof window !== 'undefined' ? window.localStorage.getItem('blueprint_gemini_key') || '' : '';
-
 export const useBlueprintStore = create<BlueprintState>((set) => ({
   project: structuredClone(PRESET_PROJECTS[0]),
   selectedId: null,
@@ -157,7 +155,7 @@ export const useBlueprintStore = create<BlueprintState>((set) => ({
   isPlaying: false,
   playbackSpeed: 1,
 
-  geminiApiKey: storedKey,
+  serverAiStatus: { geminiConfigured: false, falConfigured: false },
 
   loadPreset: (presetId) => {
     const found = PRESET_PROJECTS.find((p) => p.id === presetId);
@@ -322,7 +320,11 @@ export const useBlueprintStore = create<BlueprintState>((set) => ({
     set((s) => ({
       project: {
         ...s.project,
-        rooms: s.project.rooms.map((r) => (r.id === roomId ? { ...r, ...patch } : r)),
+        rooms: s.project.rooms.map((r) =>
+          r.id === roomId
+            ? clampRoomToPlot({ ...r, ...patch }, s.project.plotWidth, s.project.plotLength)
+            : r
+        ),
       },
     })),
 
@@ -410,10 +412,5 @@ export const useBlueprintStore = create<BlueprintState>((set) => ({
       activeFloor: null,
     }),
 
-  setGeminiApiKey: (key) => {
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('blueprint_gemini_key', key);
-    }
-    set({ geminiApiKey: key });
-  },
+  setServerAiStatus: (serverAiStatus) => set({ serverAiStatus }),
 }));

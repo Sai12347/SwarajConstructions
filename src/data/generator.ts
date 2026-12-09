@@ -5,6 +5,7 @@ import {
   RoomDefinition,
   RoomType,
 } from '../types/blueprint';
+import { ApiRequestOptions, postJsonWithRetry } from '../utils/apiClient';
 
 export interface ParametricOptions {
   prompt: string;
@@ -1144,95 +1145,28 @@ export function generateOfflineBlueprint(opts: ParametricOptions): BlueprintProj
 }
 
 /**
- * Optional Gemini API prompt-to-blueprint generator.
- * Generates a valid BlueprintProject JSON (including floor rooms!) for ANY construction description.
+ * Calls our serverless /api/blueprint proxy (which holds GEMINI_API_KEY on the server)
+ * to generate a valid BlueprintProject JSON for ANY construction description.
  */
 export async function generateBlueprintWithGemini(
   prompt: string,
-  apiKey: string
+  options?: ApiRequestOptions
 ): Promise<BlueprintProject> {
-  const systemInstruction = `You are a master structural & architectural CAD blueprint generator.
-Return ONLY valid JSON (no markdown fences) matching this TypeScript interface:
-{
-  "id": "string",
-  "name": "short project title",
-  "category": "Residential | Commercial | Civil Infrastructure | Industrial | Healthcare | Special Architecture | Custom",
-  "description": "1 sentence engineering description",
-  "units": "m",
-  "gridSize": number (24 to 64),
-  "floorCount": number (0 for non-floor structures like bridges, or 1..6 for buildings),
-  "floorHeight": number (e.g. 3.4),
-  "rooms": [
-    {
-      "id": "room-1",
-      "name": "Living Room",
-      "type": "living | bedroom | kitchen | bathroom | office | hallway | garage | balcony | lobby | storage | custom",
-      "floor": 1,
-      "x": number,
-      "z": number,
-      "width": number,
-      "depth": number,
-      "elevation": number,
-      "height": number
-    }
-  ],
-  "elements": [
-    {
-      "id": "unique-id",
-      "name": "element name",
-      "type": "slab | wall | column | beam | cylinder | arch | dome | cone | cable | ramp | roof",
-      "phase": 1 | 2 | 3 | 4 | 5 | 6,
-      "floor": number (0=foundation, 1=Floor 1, 2=Floor 2, etc.),
-      "material": "concrete | steel | glass | brick | timber | asphalt | stone | copper",
-      "position": [x, y_bottom, z],
-      "size": [widthX, heightY, depthZ],
-      "endPosition": [x, y, z] // ONLY for type === "cable"
-    }
-  ]
-}
-Rules:
-- y_bottom is the bottom elevation in meters (ground is 0).
-- Create 16 to 34 well-aligned structural elements across phases 1..6.
-- If it is a building with floors, include 3-5 realistic non-overlapping rooms per floor inside "rooms".
-- Make sure elements connect properly without floating in mid-air.`;
-
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `${systemInstruction}\n\nConstruct a detailed 2D/3D blueprint with floor rooms for: ${prompt}` }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.4,
-          responseMimeType: 'application/json',
-        },
-      }),
-    }
+  const data = await postJsonWithRetry<{ project?: BlueprintProject }>(
+    '/api/blueprint',
+    { prompt },
+    { timeoutMs: 28000, maxRetries: 2, ...options }
   );
 
-  if (!res.ok) {
-    throw new Error(`Gemini API error (${res.status}): ${await res.text()}`);
+  const parsed = data?.project;
+  if (!parsed || !Array.isArray(parsed.elements) || parsed.elements.length === 0) {
+    throw new Error('Generated blueprint contained no elements.');
   }
 
-  const data = await res.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) throw new Error('Empty response from Gemini API');
-
-  const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-  const parsed = JSON.parse(cleaned) as BlueprintProject;
-  if (!Array.isArray(parsed.elements) || parsed.elements.length === 0) {
-    throw new Error('Generated blueprint contained no elements');
-  }
   return {
     ...parsed,
     id: parsed.id || `ai-${Date.now()}`,
-    units: 'm',
+    units: parsed.units || 'm',
     gridSize: parsed.gridSize || 32,
     rooms: Array.isArray(parsed.rooms) ? parsed.rooms : [],
   };

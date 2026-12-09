@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { TopBar } from './components/layout/TopBar';
 import { ToolSidebar } from './components/layout/ToolSidebar';
@@ -9,6 +9,7 @@ import { PlotSetupWizard } from './components/layout/PlotSetupWizard';
 import { Blueprint2D } from './components/viewport2d/Blueprint2D';
 import { Scene3D } from './components/viewport3d/Scene3D';
 import { useBlueprintStore } from './store/useBlueprintStore';
+import { fetchServerAiStatus } from './utils/apiClient';
 
 export default function App() {
   const viewportMode = useBlueprintStore((s) => s.viewportMode);
@@ -19,6 +20,12 @@ export default function App() {
   const activeFloor = useBlueprintStore((s) => s.activeFloor);
   const floorAnimProgress = useBlueprintStore((s) => s.floorAnimProgress);
   const setFloorAnimProgress = useBlueprintStore((s) => s.setFloorAnimProgress);
+  const setServerAiStatus = useBlueprintStore((s) => s.setServerAiStatus);
+
+  // Check whether the serverless /api proxy has AI keys configured (keys never reach browser)
+  useEffect(() => {
+    void fetchServerAiStatus().then(setServerAiStatus);
+  }, [setServerAiStatus]);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const exportGroupRef = useRef<THREE.Group>(null);

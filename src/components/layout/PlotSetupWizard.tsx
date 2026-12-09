@@ -3,15 +3,13 @@ import { Compass, Ruler, Sparkles, ArrowRight, Loader2, MapPin } from 'lucide-re
 import { useBlueprintStore } from '../../store/useBlueprintStore';
 import { MATERIAL_META, MaterialType } from '../../types/blueprint';
 import { generateBlueprintWithGemini, generateOfflineBlueprint } from '../../data/generator';
-
-const FT_TO_M = 0.3048;
-const CENT_TO_SQM = 40.468564224;
-const ACRE_TO_SQM = 4046.8564224;
-const SQYD_TO_SQM = 0.83612736;
-const SQFT_TO_SQM = 0.09290304;
+import {
+  computePlotFromArea,
+  computePlotFromDimensions,
+  LandAreaUnit,
+} from '../../utils/plotUnits';
 
 type InputMode = 'area' | 'dimensions';
-type LandAreaUnit = 'cents' | 'acres' | 'sqyd' | 'sqft';
 
 interface QuickLandPreset {
   label: string;
@@ -56,7 +54,7 @@ export const PlotSetupWizard: React.FC = () => {
   const showPlotWizard = useBlueprintStore((s) => s.showPlotWizard);
   const setShowPlotWizard = useBlueprintStore((s) => s.setShowPlotWizard);
   const setProject = useBlueprintStore((s) => s.setProject);
-  const geminiApiKey = useBlueprintStore((s) => s.geminiApiKey);
+  const serverAiStatus = useBlueprintStore((s) => s.serverAiStatus);
 
   const [inputMode, setInputMode] = useState<InputMode>('area');
   const [areaValue, setAreaValue] = useState<number>(5);
@@ -74,54 +72,34 @@ export const PlotSetupWizard: React.FC = () => {
 
   if (!showPlotWizard) return null;
 
-  // Compute exact plotWidthM & plotLengthM from either real-world land area or W x L
-  let plotWidthM: number;
-  let plotLengthM: number;
+  // Compute exact plot metrics using pure plotUnits module
+  const metrics =
+    inputMode === 'area'
+      ? computePlotFromArea(areaValue, areaUnit, aspectRatio)
+      : computePlotFromDimensions(fieldWidth, fieldLength, dimUnit);
 
-  if (inputMode === 'area') {
-    const safeArea = Math.max(0.05, areaValue || 1);
-    const areaSqM =
-      areaUnit === 'cents'
-        ? safeArea * CENT_TO_SQM
-        : areaUnit === 'acres'
-          ? safeArea * ACRE_TO_SQM
-          : areaUnit === 'sqyd'
-            ? safeArea * SQYD_TO_SQM
-            : safeArea * SQFT_TO_SQM;
-    // width / length = aspectRatio  =>  width = sqrt(area * ratio), length = width / ratio
-    plotWidthM = Math.sqrt(areaSqM * aspectRatio);
-    plotLengthM = areaSqM / plotWidthM;
-  } else {
-    plotWidthM = dimUnit === 'ft' ? fieldWidth * FT_TO_M : fieldWidth;
-    plotLengthM = dimUnit === 'ft' ? fieldLength * FT_TO_M : fieldLength;
-  }
-
-  const totalSqM = plotWidthM * plotLengthM;
-  const totalSqFt = totalSqM / SQFT_TO_SQM;
-  const totalCents = totalSqM / CENT_TO_SQM;
-  const totalAcres = totalSqM / ACRE_TO_SQM;
-  const widthFt = plotWidthM / FT_TO_M;
-  const lengthFt = plotLengthM / FT_TO_M;
-
-  const plotLabel =
-    totalAcres >= 0.5
-      ? `${totalAcres.toFixed(2)} Acres (${totalCents.toFixed(0)} Cents · ${Math.round(totalSqFt).toLocaleString()} sq.ft)`
-      : `${totalCents.toFixed(1)} Cents (${Math.round(totalSqFt).toLocaleString()} sq.ft · ${totalSqM.toFixed(0)} m²)`;
-
-  // Realistic buildable envelope inside the field (leaving yard/parking/road setbacks; capped sensibly for huge 1+ acre fields)
-  const buildableW = Math.max(5, Math.min(48, plotWidthM * 0.78));
-  const buildableL = Math.max(5, Math.min(36, plotLengthM * 0.74));
+  const {
+    plotWidthM,
+    plotLengthM,
+    totalSqFt,
+    totalCents,
+    totalAcres,
+    widthFt,
+    lengthFt,
+    plotLabel,
+    buildableWidthM: buildableW,
+    buildableLengthM: buildableL,
+  } = metrics;
 
   const handleBuild = async () => {
     setLoading(true);
     try {
       let project;
       const unitsToUse: 'm' | 'ft' = inputMode === 'dimensions' ? dimUnit : 'ft';
-      if (geminiApiKey) {
+      if (serverAiStatus.geminiConfigured) {
         try {
           project = await generateBlueprintWithGemini(
-            `${prompt}. Exact real-world field size: ${plotLabel} (${plotWidthM.toFixed(1)}m × ${plotLengthM.toFixed(1)}m). Fit the construction inside ${buildableW.toFixed(1)}m × ${buildableL.toFixed(1)}m with ${floors} floors using ${material}.`,
-            geminiApiKey
+            `${prompt}. Exact real-world field size: ${plotLabel} (${plotWidthM.toFixed(1)}m × ${plotLengthM.toFixed(1)}m). Fit the construction inside ${buildableW.toFixed(1)}m × ${buildableL.toFixed(1)}m with ${floors} floors using ${material}.`
           );
           project.plotWidth = Number(plotWidthM.toFixed(2));
           project.plotLength = Number(plotLengthM.toFixed(2));

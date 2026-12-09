@@ -48,7 +48,7 @@ export const ToolSidebar: React.FC = () => {
   const addElement = useBlueprintStore((s) => s.addElement);
   const setProject = useBlueprintStore((s) => s.setProject);
   const clearProject = useBlueprintStore((s) => s.clearProject);
-  const geminiApiKey = useBlueprintStore((s) => s.geminiApiKey);
+  const serverAiStatus = useBlueprintStore((s) => s.serverAiStatus);
 
   const [tab, setTab] = useState<'generate' | 'primitives'>('generate');
   const [prompt, setPrompt] = useState('3-story modern glass office');
@@ -64,10 +64,9 @@ export const ToolSidebar: React.FC = () => {
     setErrorMsg(null);
     setIsGenerating(true);
     try {
-      if (geminiApiKey) {
+      if (serverAiStatus.geminiConfigured) {
         const aiProject = await generateBlueprintWithGemini(
-          `${prompt} (approx ${width}m x ${depth}m, ${floors} levels, primary material ${material})`,
-          geminiApiKey
+          `${prompt} (approx ${width}m x ${depth}m, ${floors} levels, primary material ${material})`
         );
         setProject(aiProject);
       } else {
@@ -83,7 +82,6 @@ export const ToolSidebar: React.FC = () => {
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Generation failed');
-      // Fallback to offline builder
       const fallback = generateOfflineBlueprint({
         prompt,
         width,
@@ -250,7 +248,9 @@ export const ToolSidebar: React.FC = () => {
               ) : (
                 <Sparkles className="w-4 h-4" />
               )}
-              {geminiApiKey ? 'Generate with AI & Animate' : 'Build & Animate Blueprint'}
+              {serverAiStatus.geminiConfigured
+                ? 'Generate with AI Proxy & Animate'
+                : 'Build & Animate Blueprint'}
             </button>
           </>
         ) : (

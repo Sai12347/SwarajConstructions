@@ -10,7 +10,6 @@ import {
   Upload,
   Box,
   Square,
-  X,
   Film,
   MapPin,
 } from 'lucide-react';
@@ -41,12 +40,9 @@ export const TopBar: React.FC<TopBarProps> = ({ svgRef, exportGroupRef, onOpenRe
   const showDimensions = useBlueprintStore((s) => s.showDimensions);
   const setShowDimensions = useBlueprintStore((s) => s.setShowDimensions);
   const setShowPlotWizard = useBlueprintStore((s) => s.setShowPlotWizard);
-  const geminiApiKey = useBlueprintStore((s) => s.geminiApiKey);
-  const setGeminiApiKey = useBlueprintStore((s) => s.setGeminiApiKey);
+  const serverAiStatus = useBlueprintStore((s) => s.serverAiStatus);
 
   const [exportOpen, setExportOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [tempKey, setTempKey] = useState(geminiApiKey);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -247,75 +243,23 @@ export const TopBar: React.FC<TopBarProps> = ({ svgRef, exportGroupRef, onOpenRe
           )}
         </div>
 
-        {/* AI Settings */}
+        {/* Server Proxy AI Status Badge */}
         <button
-          onClick={() => {
-            setTempKey(geminiApiKey);
-            setSettingsOpen(true);
-          }}
+          onClick={onOpenRenderStudio}
           className={`p-1.5 rounded-md border text-xs transition ${
-            geminiApiKey
+            serverAiStatus.geminiConfigured
               ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-400'
               : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
           }`}
-          title="Optional Gemini API Key for AI Prompt-to-Blueprint"
+          title={
+            serverAiStatus.geminiConfigured
+              ? 'Server AI Proxy Active (Keys secured on server)'
+              : 'Offline Parametric Engine Active (Configure GEMINI_API_KEY on Vercel server for AI)'
+          }
         >
           <KeyRound className="w-3.5 h-3.5" />
         </button>
       </div>
-
-      {/* Gemini API Key Modal */}
-      {settingsOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-sky-400" />
-                Optional Gemini AI Blueprint Key
-              </h3>
-              <button
-                onClick={() => setSettingsOpen(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-400 mb-3 leading-relaxed">
-              BlueprintStudio works 100% offline with its built-in parametric engine. Adding a
-              Gemini API key enables freeform AI generation for any custom construction prompt.
-              Your key is stored only in your browser&apos;s localStorage.
-            </p>
-            <input
-              type="password"
-              value={tempKey}
-              onChange={(e) => setTempKey(e.target.value)}
-              placeholder="AIza..."
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 mb-4 focus:outline-none focus:border-sky-500"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => {
-                  setGeminiApiKey('');
-                  setTempKey('');
-                  setSettingsOpen(false);
-                }}
-                className="px-3 py-1.5 text-xs text-slate-400 hover:text-white"
-              >
-                Clear Key
-              </button>
-              <button
-                onClick={() => {
-                  setGeminiApiKey(tempKey.trim());
-                  setSettingsOpen(false);
-                }}
-                className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs"
-              >
-                Save Key
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </header>
   );
 };

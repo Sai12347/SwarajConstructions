@@ -6,7 +6,7 @@ import {
   X,
   Loader2,
   Download,
-  KeyRound,
+  ShieldCheck,
   Play,
   Pause,
   Clapperboard,
@@ -47,14 +47,10 @@ export const RenderApiModal: React.FC<RenderApiModalProps> = ({
   captureSnapshot,
 }) => {
   const project = useBlueprintStore((s) => s.project);
-  const geminiApiKey = useBlueprintStore((s) => s.geminiApiKey);
-  const setGeminiApiKey = useBlueprintStore((s) => s.setGeminiApiKey);
+  const serverAiStatus = useBlueprintStore((s) => s.serverAiStatus);
   const setTimelineProgress = useBlueprintStore((s) => s.setTimelineProgress);
   const setActiveFloor = useBlueprintStore((s) => s.setActiveFloor);
 
-  const [falApiKey, setFalApiKey] = useState(
-    () => (typeof window !== 'undefined' ? window.localStorage.getItem('blueprint_fal_key') || '' : '')
-  );
   const [style, setStyle] = useState<RenderStylePreset>('golden-hour');
   const [mode, setMode] = useState<'timelapse' | 'image' | 'video'>('timelapse');
   const [loading, setLoading] = useState(false);
@@ -67,7 +63,6 @@ export const RenderApiModal: React.FC<RenderApiModalProps> = ({
   const [playIdx, setPlayIdx] = useState(0);
   const [isPlayingFilm, setIsPlayingFilm] = useState(false);
 
-  // Smooth cross-fade playback loop for the 4-stage Real-Photo Construction Film
   useEffect(() => {
     if (!isPlayingFilm || timelapseFrames.length < 2) return;
     const id = window.setInterval(() => {
@@ -78,22 +73,11 @@ export const RenderApiModal: React.FC<RenderApiModalProps> = ({
 
   if (!open) return null;
 
-  const saveFalKey = (val: string) => {
-    setFalApiKey(val);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('blueprint_fal_key', val);
-    }
-  };
-
   const handleRun = async () => {
     setError(null);
     setStatusText('');
 
     if (mode === 'timelapse') {
-      if (!geminiApiKey.trim()) {
-        setError('Enter your Google Gemini API key below to generate the 4-stage real-photo construction film.');
-        return;
-      }
       setLoading(true);
       setIsPlayingFilm(false);
       setActiveFloor(null);
@@ -103,15 +87,13 @@ export const RenderApiModal: React.FC<RenderApiModalProps> = ({
           const st = TIMELAPSE_STAGES[i];
           setStatusText(`Rendering real photo ${i + 1}/4: ${st.label}...`);
           setTimelineProgress(st.progress);
-          // Wait for Three.js canvas to render the exact phase frame
           await waitMs(380);
           const snap = captureSnapshot();
           if (!snap) throw new Error('Switch to Split or 3D view so the 3D scene can be captured.');
           const realImg = await renderPhotorealisticWithGemini(
             snap,
             `${project.name} — ${st.label}`,
-            st.style,
-            geminiApiKey.trim()
+            st.style
           );
           generated.push({ ...st, imageUrl: realImg });
           setTimelapseFrames([...generated]);
@@ -134,36 +116,21 @@ export const RenderApiModal: React.FC<RenderApiModalProps> = ({
       return;
     }
 
-    if (mode === 'image') {
-      if (!geminiApiKey.trim()) {
-        setError('Enter your Google Gemini API key below to generate a photorealistic render.');
-        return;
-      }
-      setLoading(true);
-      try {
-        const img = await renderPhotorealisticWithGemini(snap, project.name, style, geminiApiKey.trim());
+    setLoading(true);
+    try {
+      if (mode === 'image') {
+        const img = await renderPhotorealisticWithGemini(snap, project.name, style);
         setResultImage(img);
         setResultVideo(null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Render failed');
-      } finally {
-        setLoading(false);
-      }
-    } else {
-      if (!falApiKey.trim()) {
-        setError('Enter your fal.ai API key below to generate a photorealistic AI video (.mp4).');
-        return;
-      }
-      setLoading(true);
-      try {
-        const vid = await generateTimelapseVideoWithFal(snap, project.name, style, falApiKey.trim());
+      } else {
+        const vid = await generateTimelapseVideoWithFal(snap, project.name, style);
         setResultVideo(vid);
         setResultImage(null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Video generation failed');
-      } finally {
-        setLoading(false);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Request failed');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -177,12 +144,40 @@ export const RenderApiModal: React.FC<RenderApiModalProps> = ({
               Real-Photo Construction Timelapse &amp; AI Video Studio
             </h3>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Generates real-world photorealistic construction stage photography &amp; cinema AI videos directly from your exact blueprint.
+              Calls our secure <code className="text-sky-300">/api/render</code> serverless proxy — API keys stay on the server and are never exposed in the browser.
             </p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-white p-1">
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* Secure Server Proxy Status */}
+        <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-slate-300">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>Server Proxy Status:</span>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] font-mono">
+            <span
+              className={`px-2 py-0.5 rounded border ${
+                serverAiStatus.geminiConfigured
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                  : 'bg-amber-950/40 border-amber-500/30 text-amber-300'
+              }`}
+            >
+              GEMINI_API_KEY: {serverAiStatus.geminiConfigured ? 'Configured' : 'Not Set'}
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded border ${
+                serverAiStatus.falConfigured
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                  : 'bg-slate-900 border-slate-700 text-slate-400'
+              }`}
+            >
+              FAL_API_KEY: {serverAiStatus.falConfigured ? 'Configured' : 'Not Set'}
+            </span>
+          </div>
         </div>
 
         {/* 3 Modes */}
@@ -222,7 +217,6 @@ export const RenderApiModal: React.FC<RenderApiModalProps> = ({
           </button>
         </div>
 
-        {/* Style Presets (for single photo & video) */}
         {mode !== 'timelapse' && (
           <div>
             <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
@@ -248,40 +242,12 @@ export const RenderApiModal: React.FC<RenderApiModalProps> = ({
           </div>
         )}
 
-        {/* API Key Input */}
-        <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-            <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-            {mode === 'video'
-              ? 'fal.ai API Key (Kling Image-to-Video)'
-              : 'Google AI Studio (Gemini) API Key'}
-          </div>
-          {mode !== 'video' ? (
-            <input
-              type="password"
-              value={geminiApiKey}
-              onChange={(e) => setGeminiApiKey(e.target.value)}
-              placeholder="AIza... (get free/paid key at aistudio.google.com)"
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
-            />
-          ) : (
-            <input
-              type="password"
-              value={falApiKey}
-              onChange={(e) => saveFalKey(e.target.value)}
-              placeholder="fal_... (get key at fal.ai/dashboard/keys)"
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
-            />
-          )}
-        </div>
-
         {error && (
           <div className="text-xs text-rose-300 bg-rose-950/50 border border-rose-500/40 rounded-lg p-2.5">
             {error}
           </div>
         )}
 
-        {/* 4-Stage Real-Photo Construction Film Player */}
         {mode === 'timelapse' && timelapseFrames.length > 0 && (
           <div className="space-y-3 bg-slate-950 border border-slate-800 rounded-xl p-3">
             <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
@@ -343,7 +309,6 @@ export const RenderApiModal: React.FC<RenderApiModalProps> = ({
           </div>
         )}
 
-        {/* Single Image / Video Result */}
         {mode === 'image' && resultImage && (
           <div className="space-y-2">
             <img src={resultImage} alt="Photorealistic Render" className="w-full rounded-xl border border-slate-700" />

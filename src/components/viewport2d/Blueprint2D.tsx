@@ -10,6 +10,7 @@ import {
   RoomDefinition,
 } from '../../types/blueprint';
 import { computeProjectAnalytics, getElementAnimationProgress } from '../../utils/analytics';
+import { moveRoomWithinPlot, resizeRoomWithinPlot } from '../../utils/roomLayout';
 
 interface Blueprint2DProps {
   svgRef?: React.RefObject<SVGSVGElement>;
@@ -196,21 +197,37 @@ export const Blueprint2D: React.FC<Blueprint2DProps> = ({ svgRef }) => {
     if (dragRoom) {
       const dxSvg = ((e.clientX - dragRoom.startClientX) / rect.width) * viewWidth;
       const dySvg = ((e.clientY - dragRoom.startClientY) / rect.height) * viewHeight;
-      const dxMeters = Math.round((dxSvg / scale) * 4) / 4;
-      const dzMeters = Math.round((dySvg / scale) * 4) / 4;
+      const dxMeters = dxSvg / scale;
+      const dzMeters = dySvg / scale;
 
-      if (dragRoom.mode === 'move') {
-        updateRoom(dragRoom.id, {
-          x: Number((dragRoom.origX + dxMeters).toFixed(2)),
-          z: Number((dragRoom.origZ + dzMeters).toFixed(2)),
-        });
-      } else {
-        const nextW = Math.max(1.5, dragRoom.origW + dxMeters * 2);
-        const nextD = Math.max(1.5, dragRoom.origD + dzMeters * 2);
-        updateRoom(dragRoom.id, {
-          width: Number(nextW.toFixed(2)),
-          depth: Number(nextD.toFixed(2)),
-        });
+      const baseRoom = project.rooms.find((r) => r.id === dragRoom.id);
+      if (baseRoom) {
+        const snapshot: RoomDefinition = {
+          ...baseRoom,
+          x: dragRoom.origX,
+          z: dragRoom.origZ,
+          width: dragRoom.origW,
+          depth: dragRoom.origD,
+        };
+        if (dragRoom.mode === 'move') {
+          const moved = moveRoomWithinPlot(
+            snapshot,
+            dxMeters,
+            dzMeters,
+            project.plotWidth,
+            project.plotLength
+          );
+          updateRoom(dragRoom.id, moved);
+        } else {
+          const resized = resizeRoomWithinPlot(
+            snapshot,
+            dxMeters * 2,
+            dzMeters * 2,
+            project.plotWidth,
+            project.plotLength
+          );
+          updateRoom(dragRoom.id, resized);
+        }
       }
       return;
     }

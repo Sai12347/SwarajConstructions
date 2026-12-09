@@ -1,4 +1,4 @@
-import { BlueprintElement, BlueprintProject, ConstructionPhase, MaterialType } from '../types/blueprint';
+import type { BlueprintElement, BlueprintProject, ConstructionPhase, MaterialType } from '../types/blueprint';
 
 export interface ProjectAnalytics {
   totalElements: number;
