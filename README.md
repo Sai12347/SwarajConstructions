@@ -1,4 +1,4 @@
-# BlueprintStudio 3D
+# SwarajConstructions
 
 Universal 2D & 3D Construction Blueprint, Floor Architecture Editor, and Animated Build Studio.
 

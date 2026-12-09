@@ -77,7 +77,7 @@ export const TopBar: React.FC<TopBarProps> = ({ svgRef, exportGroupRef, onOpenRe
           </div>
           <div className="leading-tight">
             <div className="text-xs font-bold tracking-wide text-slate-100">
-              BlueprintStudio <span className="text-sky-400">3D</span>
+              Swaraj<span className="text-sky-400">Constructions</span>
             </div>
             <div className="text-[10px] text-slate-400">Universal 2D/3D Construction CAD</div>
           </div>
